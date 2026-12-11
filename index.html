@@ -1,0 +1,40 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Healthy Couple</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>:root{color-scheme:light dark}body{font:16px/1.4 system-ui;max-width:430px;margin:auto;padding:20px}
+input,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:5px 0;border-radius:10px}
+button{background:#17352f;color:#fff;border:1px solid #7c9a91}.c{border:1px solid #7c9a91;border-radius:14px;padding:12px;margin:10px 0}</style></head>
+<body><h1>Healthy Couple</h1><main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Pegar acá los dos datos de tu proyecto (nunca la clave secreta)
+const PROYECTO='https://adzaryrhsroglohtbuow.supabase.co', CLAVE='sb_publishable_SAFiynyrjWarzx-3j4tU-A_RkC2M-ZJ';
+const app=document.getElementById('app');
+if(PROYECTO.startsWith('PEGAR'))app.textContent='Falta conectar la app con Supabase.';
+const db=supabase.createClient(PROYECTO,CLAVE);
+const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
+const x=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inp=(i,l,t='text')=>`<input id="${i}" type="${t}" placeholder="${l}" aria-label="${l}">`;
+let P,T=[],ed=null;
+async function run(q){const{data,error}=await q;if(error)alert(error.message);else{if(data===false)alert('Ese código no sirve.');render()}}
+async function render(){
+ed=null;
+const{data:{session}}=await db.auth.getSession();
+if(!session){app.innerHTML=inp('em','Email','email')+inp('cl','Contraseña (mínimo 6)','password')+'<button onclick="auth(false)">Entrar</button><button onclick="auth(true)">Crear cuenta</button>';return}
+const yo=session.user.id;
+const r=await db.from('parejas').select().maybeSingle();
+if(r.error){app.textContent=r.error.message;return}
+P=r.data;
+if(!P){app.innerHTML=inp('no','Tu nombre')+`<div class="c">Soy el primero<br><label>Fecha de la charla ${inp('fe','Fecha','date')}</label><button onclick="run(db.rpc('crear',{nombre:v('no'),f:v('fe')}))">Crear pareja</button></div><div class="c">Mi pareja ya la creó${inp('co','Código')}<button onclick="run(db.rpc('unirse',{c:v('co'),nombre:v('no')}))">Unirme</button></div>`;return}
+const o=(await db.rpc('abierta',{p:P.id})).data;
+T=(await db.from('temas').select('*,notas(*)').order('id')).data||[];
+const nom=u=>x(u===P.a?P.nombre_a:P.nombre_b);
+let h=`<h2>${o?'Ya pueden charlar':'Se abre el '+P.fecha.split('-').reverse().join('/')}</h2><button onclick="render()">Actualizar</button>`;
+if(!P.b)h+=`<p class="c">Pasale este código a tu pareja: <strong>${x(P.codigo)}</strong></p>`;
+if(!o)h+=`<p class="c">Temas cerrados de tu pareja: ${(await db.rpc('ocultos',{p:P.id})).data}</p><button onclick="run(db.rpc('acepto'))">${(P.a===yo?P.ok_a:P.ok_b)?'Retirar permiso':'Aceptar abrir antes'}</button>`;
+T.forEach(t=>{h+=`<div class="c"><strong>${x(t.titulo)}</strong><br><small>De ${nom(t.autor)}</small><p>${x(t.detalle)}</p>`+(o?t.notas.map(n=>`<p>${nom(n.autor)}: ${x(n.texto)}</p>`).join('')+inp('n'+t.id,'Anotación o acuerdo')+`<button onclick="run(db.from('notas').insert({tema:${t.id},texto:v('n${t.id}')}))">Anotar</button>`:`<button onclick="editar(${t.id})">Editar</button><button onclick="confirm('¿Borrar?')&&run(db.from('temas').delete().eq('id',${t.id}))">Borrar</button>`)+'</div>'});
+app.innerHTML=h+`<h2 id="th">Nuevo tema</h2>${inp('ti','Título')}<textarea id="de" rows="4" placeholder="Qué te pasa" aria-label="Qué te pasa"></textarea><button onclick="guardar()">Guardar</button><button onclick="db.auth.signOut().then(render)">Salir</button>`}
+async function auth(nueva){const c={email:v('em'),password:v('cl')};const{data,error}=await(nueva?db.auth.signUp(c):db.auth.signInWithPassword(c));if(error)alert(error.message);else if(!data.session)alert('Revisá tu email para confirmar.');else render()}
+function editar(id){const t=T.find(t=>t.id===id);ed=id;$('ti').value=t.titulo;$('de').value=t.detalle||'';$('th').textContent='Editar tema';$('ti').focus()}
+function guardar(){if(!v('ti'))return alert('Falta el título.');const f={titulo:v('ti'),detalle:v('de')};run(ed?db.from('temas').update(f).eq('id',ed):db.from('temas').insert({...f,pareja:P.id}))}
+render();
+</script></body></html>
